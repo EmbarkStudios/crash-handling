@@ -55,6 +55,7 @@ pub enum CrashEventResult {
     #[cfg(any(
         target_os = "linux",
         target_os = "android",
+        target_os = "freebsd",
         all(target_os = "windows", target_arch = "x86_64"),
     ))]
     /// The handler wishes to jump somewhere else, presumably to return
@@ -183,7 +184,7 @@ where
 }
 
 cfg_if::cfg_if! {
-    if #[cfg(any(target_os = "linux", target_os = "android"))] {
+    if #[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))] {
         mod linux;
 
         pub use linux::{CrashHandler, Signal, jmp};
