@@ -33,6 +33,9 @@ thiserror = "2.0"
 # Improved Unix domain socket support, includes features that are not available in std
 uds = "0.4"
 
+[target.'cfg(target_os = "freebsd")'.dependencies]
+uds = "0.4"
+
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 # Nicer binary interop, keep aligned with minidump-writer
 scroll = { version = "0.12", features = ["derive"] }
