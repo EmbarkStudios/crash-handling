@@ -55,6 +55,15 @@ fn real_main() -> anyhow::Result<()> {
 
     let _handler = crash_handler::CrashHandler::attach(unsafe {
         crash_handler::make_crash_event(move |cc: &crash_handler::CrashContext| {
+            // Some signals, eg. SIGTRAP, continue execution after being
+            // handled and the client then aborts. Only the first crash
+            // should be dumped.
+            static DUMPED: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if DUMPED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return crash_handler::CrashEventResult::Handled(false);
+            }
+
             let handled = md_client.request_dump(cc).is_ok();
             crash_handler::CrashEventResult::Handled(handled)
         })
