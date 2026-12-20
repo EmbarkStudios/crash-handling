@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
 ### Changed
-- [PR#TBD](https://github.com/EmbarkStudios/crash-handling/pull/TBD) resolved [#99](https://github.com/EmbarkStudios/crash-handling/issues/99) by keeping a client connected after the server writes a minidump for it. The client can now send messages and request more dumps. `ServerHandler::on_client_disconnected` is now called when the client closes the connection, not straight after the dump.
+- [PR#130](https://github.com/EmbarkStudios/crash-handling/pull/130) resolved [#99](https://github.com/EmbarkStudios/crash-handling/issues/99) by keeping a client connected after the server writes a minidump for it. The client can now send messages and request more dumps. `ServerHandler::on_client_disconnected` is now called when the client closes the connection, not straight after the dump.
 
 ## [0.11.0] - 2026-07-20
 ### Changed
