@@ -235,9 +235,7 @@ impl Server {
             }
 
             #[cfg(target_os = "macos")]
-            if self.check_mach_port(&polling.poll, &mut polling.clients, handler.as_ref())?
-                == LoopAction::Exit
-            {
+            if self.check_mach_port(&mut polling.clients, handler.as_ref())? == LoopAction::Exit {
                 return Ok(());
             }
 
@@ -291,7 +289,7 @@ impl Server {
 
                                     None
                                 } else {
-                                    let cc = polling.clients.swap_remove(pos);
+                                    let cc = &polling.clients[pos];
 
                                     cfg_if::cfg_if! {
                                         if #[cfg(any(target_os = "linux", target_os = "android"))] {
@@ -358,7 +356,7 @@ impl Server {
                                         return Ok(());
                                     }
 
-                                    Some(cc.socket)
+                                    None
                                 }
                             }
                         }
@@ -495,8 +493,7 @@ impl Server {
     #[cfg(target_os = "macos")]
     fn check_mach_port(
         &mut self,
-        poll: &Poller,
-        clients: &mut Vec<ClientConn>,
+        clients: &mut [ClientConn],
         handler: &dyn crate::ServerHandler,
     ) -> Result<LoopAction, Error> {
         // We use a really short timeout for receiving on the mach port since we check it
@@ -510,7 +507,7 @@ impl Server {
                 .iter()
                 .position(|cc| cc.pid == Some(rcc.pid))
                 .ok_or(Error::UnknownClientPid)?;
-            let cc = clients.swap_remove(pos);
+            clients[pos].last_update = Instant::now();
 
             let action = match Self::handle_crash_request(rcc.crash_context, handler) {
                 Err(err) => {
@@ -525,10 +522,6 @@ impl Server {
 
             if let Err(err) = rcc.acker.send_ack(1, Some(Duration::from_secs(2))) {
                 log::error!("failed to send ack: {err}");
-            }
-
-            if let Err(err) = poll.delete(&cc.socket) {
-                log::error!("failed to deregister socket: {err}");
             }
 
             Ok(action)
