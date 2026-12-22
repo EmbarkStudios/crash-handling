@@ -446,21 +446,40 @@ impl HandlerInner {
                 ptr::copy_nonoverlapping(nix_info, &mut cc.siginfo, 1);
                 debug_print!("copied siginfo");
 
-                let uc_ptr = &*(uc as *const libc::c_void).cast::<crash_context::ucontext_t>();
-                ptr::copy_nonoverlapping(uc_ptr, &mut cc.context, 1);
+                let uc_ptr = (uc as *const libc::c_void).cast::<crash_context::ucontext_t>();
+                cfg_if::cfg_if! {
+                    if #[cfg(any(target_arch = "x86_64", target_arch = "x86"))] {
+                        // On Linux x86/x86_64, the kernel's signal frame only contains the
+                        // kernel ucontext (up through the 8-byte sigmask), not glibc's
+                        // trailing __fpregs_mem / __ssp fields. On CPUs without XSAVE,
+                        // copying the full size_of::<ucontext_t>() can read past the end
+                        // of the alternate signal stack and fault. `cc` is already zeroed
+                        // above, and FP state is copied separately via uc_mcontext.fpregs.
+                        const COPY_LEN: usize =
+                            std::mem::offset_of!(crash_context::ucontext_t, uc_sigmask)
+                                + std::mem::size_of::<u64>();
+                        ptr::copy_nonoverlapping(
+                            uc_ptr.cast::<u8>(),
+                            (&raw mut cc.context).cast::<u8>(),
+                            COPY_LEN,
+                        );
+                    } else {
+                        ptr::copy_nonoverlapping(uc_ptr, &mut cc.context, 1);
+                    }
+                }
                 debug_print!("copied context");
 
                 cfg_if::cfg_if! {
                     if #[cfg(target_arch = "aarch64")] {
-                        let fp_ptr = uc_ptr.uc_mcontext.__reserved.as_ptr().cast::<crash_context::fpsimd_context>();
+                        let fp_ptr = (*uc_ptr).uc_mcontext.__reserved.as_ptr().cast::<crash_context::fpsimd_context>();
 
                         if (*fp_ptr).head.magic == crash_context::FPSIMD_MAGIC {
                             ptr::copy_nonoverlapping(fp_ptr, &mut cc.float_state, 1);
                         }
                     } else if #[cfg(any(target_arch = "riscv64", target_arch = "s390x"))] {
-                        cc.float_state = uc_ptr.uc_mcontext.__fpregs;
+                        cc.float_state = (*uc_ptr).uc_mcontext.__fpregs;
                     } else if #[cfg(target_arch = "loongarch64")] {
-                        let mut si = uc_ptr.uc_mcontext.__extcontext.as_ptr().cast::<crash_context::sctx_info>();
+                        let mut si = (*uc_ptr).uc_mcontext.__extcontext.as_ptr().cast::<crash_context::sctx_info>();
                         while (*si).magic != 0 && (*si).size != 0 {
                             match (*si).magic {
                                 crash_context::FPU_CTX_MAGIC => {
@@ -491,8 +510,9 @@ impl HandlerInner {
                             si = si.byte_add((*si).size as usize);
                         }
                     } else if #[cfg(not(target_arch = "arm"))] {
-                        if !uc_ptr.uc_mcontext.fpregs.is_null() {
-                            ptr::copy_nonoverlapping(uc_ptr.uc_mcontext.fpregs, ((&mut cc.float_state) as *mut crash_context::fpregset_t).cast(), 1);
+                        let fpregs = cc.context.uc_mcontext.fpregs;
+                        if !fpregs.is_null() {
+                            ptr::copy_nonoverlapping(fpregs, ((&mut cc.float_state) as *mut crash_context::fpregset_t).cast(), 1);
                         }
                     }
                 }
